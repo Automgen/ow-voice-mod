@@ -29,4 +29,8 @@
   <ItemGroup>
     <Content Include="OWVoiceMod.csproj.user" />
   </ItemGroup>
+  <ItemGroup>
+    <Folder Include="Assets\fr\Finished Files\Annona\" />
+    <Folder Include="Assets\fr\Finished Files\Museum\" />
+  </ItemGroup>
 </Project>
