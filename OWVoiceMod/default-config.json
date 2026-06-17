@@ -42,6 +42,12 @@
 			"value": "1",
 			"min": 0,
 			"max": 1
+		},
+		"language": {
+			"title": "Voice Language",
+			"type": "selector",
+			"value": "Auto",
+			"options": ["Auto", "English", "Français", "Español", "Deutsch", "Italiano", "Português", "日本語", "中文"]
 		}
 	}
 }

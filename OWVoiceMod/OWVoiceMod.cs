@@ -29,6 +29,36 @@ public class OWVoiceMod : ModBehaviour
 	public static bool nomaiComputers;
 	public static bool owlkWriting;
 	private static float volume;
+	// Maps display names (from selector) to language codes
+	private static readonly Dictionary<string, string> languageNameToCode = new(StringComparer.OrdinalIgnoreCase)
+	{
+		{ "English",    "en"    },
+		{ "Français",   "fr"    },
+		{ "Español",    "es"    },
+		{ "Deutsch",    "de"    },
+		{ "Italiano",   "it"    },
+		{ "Português",  "pt-BR" },
+		{ "日本語",     "ja"    },
+		{ "中文",       "zh-CN" }
+	};
+
+	// Maps game language enum strings to selector display names
+	private static readonly Dictionary<string, string> gameLanguageToName = new(StringComparer.OrdinalIgnoreCase)
+	{
+		{ "english",            "English"   },
+		{ "french",             "Français"  },
+		{ "spanish",            "Español"   },
+		{ "german",             "Deutsch"   },
+		{ "italian",            "Italiano"  },
+		{ "portuguese_brazil",  "Português" },
+		{ "japanese",           "日本語"    },
+		{ "chinese_simplified", "中文"      }
+	};
+
+	// Active language code (e.g. "en", "fr"). Default is "en".
+	private static string language = "en";
+	// Whether the user selected "Auto" (use game language) or a specific language
+	private static bool languageIsAuto = true;
 
 	private void Start()
 	{
@@ -36,12 +66,40 @@ public class OWVoiceMod : ModBehaviour
 
 		RegisterAssets(Path.Combine(ModHelper.Manifest.ModFolderPath, "Assets"));
 
+		// Detect game language and use it when selector is set to "Auto"
+		try
+		{
+			var gameLanguage = TextTranslation.Get().GetLanguage().ToString().ToLower();
+			if (gameLanguageToName.TryGetValue(gameLanguage, out var displayName)
+			    && languageNameToCode.TryGetValue(displayName, out var code))
+			{
+				if (languageIsAuto)
+				{
+					language = code;
+					ModHelper.Console.WriteLine($"Game language detected: {gameLanguage} → using voice language: {language}", MessageType.Info);
+				}
+			}
+		}
+		catch { /* Language detection failed, keep default */ }
+
 		Harmony.CreateAndPatchAll(Assembly.GetExecutingAssembly());
 
 		LoadManager.OnCompleteSceneLoad += OnCompleteSceneLoad;
 	}
 
 	private static string FormatAssetName(string assetName) => assetName.Replace(" ", "").Replace("_", "").ToLower();
+
+	// Extract and validate language code from selector value (e.g. "Français" → "fr")
+	private static string ExtractLanguageCode(string configValue)
+	{
+		if (string.IsNullOrWhiteSpace(configValue)) return "en";
+		var trimmed = configValue.Trim();
+		// Try display name first (selector returns display name like "Français")
+		if (languageNameToCode.TryGetValue(trimmed, out var code)) return code;
+		// Legacy: handle "en (English)" format
+		if (trimmed.Contains("(")) trimmed = trimmed.Split('(')[0].Trim();
+		return string.IsNullOrWhiteSpace(trimmed) ? "en" : trimmed;
+	}
 
 	public static void RegisterAssets(string assetsFolder)
 	{
@@ -68,14 +126,34 @@ public class OWVoiceMod : ModBehaviour
 
 	public override void Configure(IModConfig config)
 	{
-		conversations = config.GetSettingsValue<bool>("conversations");
-		hearthianRecordings = config.GetSettingsValue<bool>("hearthianRecordings");
-		nomaiRecordings = config.GetSettingsValue<bool>("nomaiRecordings");
-		paperNotes = config.GetSettingsValue<bool>("paperNotes");
-		nomaiScrolls = config.GetSettingsValue<bool>("nomaiScrolls");
-		nomaiComputers = config.GetSettingsValue<bool>("nomaiComputers");
-		owlkWriting = config.GetSettingsValue<bool>("owlkWriting");
-		volume = config.GetSettingsValue<float>("volume");
+		// Load all settings with safe defaults if not found
+		try { conversations = config.GetSettingsValue<bool>("conversations"); } catch { conversations = true; }
+		try { hearthianRecordings = config.GetSettingsValue<bool>("hearthianRecordings"); } catch { hearthianRecordings = true; }
+		try { nomaiRecordings = config.GetSettingsValue<bool>("nomaiRecordings"); } catch { nomaiRecordings = true; }
+		try { paperNotes = config.GetSettingsValue<bool>("paperNotes"); } catch { paperNotes = true; }
+		try { nomaiScrolls = config.GetSettingsValue<bool>("nomaiScrolls"); } catch { nomaiScrolls = true; }
+		try { nomaiComputers = config.GetSettingsValue<bool>("nomaiComputers"); } catch { nomaiComputers = true; }
+		try { owlkWriting = config.GetSettingsValue<bool>("owlkWriting"); } catch { owlkWriting = true; }
+		try { volume = config.GetSettingsValue<float>("volume"); } catch { volume = 1.0f; }
+		
+		// Read language option — "Auto" uses game language, otherwise use selected value
+		try
+		{
+			var cfgLang = config.GetSettingsValue<string>("language");
+			if (string.IsNullOrWhiteSpace(cfgLang) || cfgLang.Equals("Auto", StringComparison.OrdinalIgnoreCase))
+			{
+				languageIsAuto = true;
+				// language will be resolved from game language in Start()
+			}
+			else
+			{
+				languageIsAuto = false;
+				var langCode = ExtractLanguageCode(cfgLang);
+				if (!string.IsNullOrWhiteSpace(langCode)) language = langCode;
+			}
+		}
+		catch { language = "en"; languageIsAuto = true; }
+		
 		if (audioSource != null) audioSource.volume = volume;
 	}
 
